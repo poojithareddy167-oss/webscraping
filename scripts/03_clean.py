@@ -499,12 +499,14 @@ def main() -> None:
     lookup.to_csv(TAG_LOOKUP_FILE, index=False, encoding="utf-8-sig")
 
     # ---- save ---------------------------------------------------------
-    cols = ["slug", "title", "title_clean", "company", "category",
+    # Only cleaned columns are shared. The raw versions (original title,
+    # location, job_types, HTML description, timestamp) stay in raw_jobs
+    # inside jobs.db. 'tags' is kept: it is needed for the job_tags table.
+    cols = ["slug", "title_clean", "company", "category",
             "category_source", "seniority", "employment_type", "contract",
-            "location", "city", "country", "remote", "language", "tags",
-            "job_types", "posted_date", "created_at", "url",
-            "was_html", "has_requirements", "n_words_clean",
-            "description_raw", "description_clean", "requirements"]
+            "city", "country", "remote", "language", "tags", "posted_date",
+            "url", "was_html", "has_requirements", "n_words_clean",
+            "description_clean", "requirements"]
     df[cols].to_csv(OUT_FILE, index=False, encoding="utf-8-sig")
 
     # ---- report (numbers for the slides) ------------------------------
