@@ -1,15 +1,8 @@
-# AI Skills Beyond Tech Jobs – Arbeitnow Job Postings
+# Arbeitnow Job Postings – Data Pipeline
 
 Seminar project *Webscraping and Textual Analysis in Python* – Group 7 (Data Explorers)
 
-## Research question
-
-**Do employers expect AI skills only in tech jobs, or in all kinds of jobs?**
-
-1. Which job categories ask for AI skills?
-2. Do companies really need AI skills, or just talk about AI?
-   (AI in the requirements section vs. only in the company description)
-3. Do English and German job ads differ? (compared within Germany)
+HTML parsing, cleaning and storage of job postings from the Arbeitnow job board.
 
 ## Data
 

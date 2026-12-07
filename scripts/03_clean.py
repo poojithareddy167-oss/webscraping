@@ -64,8 +64,7 @@ def clean_title(title: str) -> str:
 # Order matters: the FIRST matching category wins.
 # Business functions (HR, Sales, Marketing, Finance, Customer Service) are
 # checked BEFORE Data & AI on purpose: an "AI Sales Specialist" is a sales
-# job. Otherwise AI demand in non-tech jobs - our research question - would
-# be hidden inside the Data & AI category.
+# job, so the category reflects the job's function, not a buzzword in it.
 #   "Data Engineer"  -> Data & AI   (checked before Engineering)
 #   "Sales Engineer" -> Sales       (checked before Engineering)
 DATA_AI_RULE = ("Data & AI", [
