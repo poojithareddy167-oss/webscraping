@@ -186,7 +186,8 @@ def main() -> None:
             .map("{:.0%}".format).to_string())
 
     OUT_DIR.mkdir(parents=True, exist_ok=True)
-    df.to_csv(OUT_FILE, index=False, encoding="utf-8")
+    # utf-8-sig adds a BOM marker so Excel shows ö, ä, ü, — correctly
+    df.to_csv(OUT_FILE, index=False, encoding="utf-8-sig")
     print(f"Saved -> {OUT_FILE.relative_to(ROOT)}")
 
 

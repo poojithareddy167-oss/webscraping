@@ -484,7 +484,8 @@ def main() -> None:
     lookup = pd.DataFrame({"tag": tag_counts.index, "n_postings": tag_counts.values})
     lookup["category"] = lookup["tag"].apply(lambda t: match_category(t) or "Other")
     LOOKUP_DIR.mkdir(parents=True, exist_ok=True)
-    lookup.to_csv(TAG_LOOKUP_FILE, index=False, encoding="utf-8")
+    # utf-8-sig adds a BOM marker so Excel shows ö, ä, ü, — correctly
+    lookup.to_csv(TAG_LOOKUP_FILE, index=False, encoding="utf-8-sig")
 
     # ---- save ---------------------------------------------------------
     cols = ["slug", "title", "title_clean", "company", "category",
@@ -493,7 +494,7 @@ def main() -> None:
             "job_types", "posted_date", "created_at", "url", "is_duplicate",
             "was_html", "has_requirements", "n_words_clean",
             "description_raw", "description_clean", "requirements"]
-    df[cols].to_csv(OUT_FILE, index=False, encoding="utf-8")
+    df[cols].to_csv(OUT_FILE, index=False, encoding="utf-8-sig")
 
     # ---- report (numbers for the slides) ------------------------------
     def show(col, top=20):
