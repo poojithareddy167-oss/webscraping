@@ -1,0 +1,23 @@
+# Raw scraped data (not published; re-collect via the Arbeitnow API)
+arbeitnow_jobs.csv
+data/raw/
+
+# Intermediate file, recreated by scripts/02_parse_html.py
+data/processed/jobs_parsed.csv
+
+# Images / personal files
+*.jpeg
+*.jpg
+*.png
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+.ipynb_checkpoints/
+
+# Editor / OS
+.vscode/
+.DS_Store
+Thumbs.db
