@@ -10,7 +10,7 @@ The same job in a *different* city or with different text is kept as its own pos
 
 | Step | Script | Output |
 |---|---|---|
-| 1. Scraping | *(scraping script)* | `../arbeitnow_jobs.csv` (raw, never edited) |
+| 1. Scraping | *(scraping script)* | `../arbeitnow_jobs.csv` (raw, never edited, not published) |
 | 2. HTML parsing | `scripts/02_parse_html.py` | `processed/jobs_parsed.csv` |
 | 3. Cleaning | `scripts/03_clean.py` | `processed/jobs_clean.csv`, `processed/duplicates_removed.csv`, `lookup/tag_categories.csv` |
 | 4. Storage | `scripts/04_store.py` | `jobs.db` |
@@ -28,7 +28,6 @@ python scripts/04_store.py
 
 | Table | Content |
 |---|---|
-| `raw_jobs` | scraped data exactly as collected (all 6,266) |
 | `jobs` | cleaned data, unique postings only (6,182) – **use this for the analysis** |
 | `duplicates_removed` | the 84 removed copies and which posting each one duplicates |
 | `job_tags` | one row per posting–tag pair |
