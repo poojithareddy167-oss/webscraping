@@ -56,6 +56,8 @@ REQ_START = [
     r"your background", r"your experience", r"is this you",
     r"what makes you a (great|good) fit", r"you should have",
     r"requirements (and|&) qualifications",
+    r"what we look for", r"we expect you to have", r"our (humble )?expectations",
+    r"you may be a (good|great) fit if you", r"your superpowers", r"your skills",
     # German
     r"ihr profil", r"dein profil", r"anforderungen", r"qualifikationen?",
     r"anforderungsprofil", r"was (du|sie) mitbring(st|en)",
@@ -64,12 +66,26 @@ REQ_START = [
     r"das zeichnet (dich|sie) aus", r"was wir (uns )?(von (dir|ihnen) )?(erwarten|wünschen)",
     r"wir erwarten", r"deine skills", r"ihre kenntnisse",
     r"deine qualifikationen", r"ihre qualifikationen", r"dein background",
+    r"voraussetzungen", r"was (dich|sie) auszeichnet", r"wen wir suchen",
+    r"(deine|ihre) kompetenzen", r"(dein|ihr) skillset", r"profil(?=\s*:)",
     # French
-    r"profil recherché", r"votre profil", r"ton profil", r"compétences requises",
+    r"profil recherché", r"profil souhaité", r"votre profil", r"ton profil",
+    r"compétences (requises|attendues|recherchées)", r"(vos|tes) compétences",
     r"qualifications requises", r"ce que nous recherchons",
+    r"ce que (tu apportes|vous apportez)",
     # Dutch
     r"jouw profiel", r"uw profiel", r"wat (wij|we) vragen", r"wat vragen (wij|we)",
-    r"wat breng (je|jij) mee", r"functie-?eisen", r"wie ben (je|jij)", r"wij vragen",
+    r"wat breng (je|jij) mee", r"functie-?eisen", r"functievereisten", r"vereisten",
+    r"wie ben (je|jij)", r"wie (jij|je) bent", r"wij vragen", r"wat (jij|je) brengt",
+    r"wat neem (je|jij) mee", r"wat heb (je|jij) nodig", r"wat (wij|we) zoeken",
+    r"jouw (achtergrond|kwaliteiten|ervaring)",
+]
+# Sentence starters that usually open the requirements list in German,
+# Dutch and French ads. Used ONLY when no heading above is found.
+REQ_START_SOFT = [
+    r"du hast", r"du verfügst über", r"sie verfügen über", r"sie haben",
+    r"idealerweise", r"(jij|je) hebt", r"vous (avez|possédez|disposez)",
+    r"you are",
 ]
 # Headings that close it (usually what the company offers / how to apply).
 REQ_END = [
@@ -80,14 +96,19 @@ REQ_END = [
     r"das bieten wir", r"deine vorteile", r"ihre vorteile", r"bewerbung",
     r"über uns", r"kontakt",
     r"ce que nous (offrons|proposons)", r"nous offrons", r"avantages",
+    r"ce que nous (t|vous)'(offrons|proposons)",
     r"wat (wij|we) bieden", r"wat bieden (wij|we)", r"arbeidsvoorwaarden",
+    r"find jobs in [\w ]+ on arbeitnow", r"equal opportunity",
+    r"our commitment to diversity",
 ]
 # Curly apostrophes (what you’ll need) are matched as straight ones:
 # both are one character, so positions in the text stay the same.
 APOSTROPHES = str.maketrans({"’": "'", "‘": "'", "´": "'", "`": "'"})
 REQ_START_RE = re.compile(r"(?i)\b(" + "|".join(REQ_START) + r")\b\s*[:?!]?")
 REQ_END_RE = re.compile(r"(?i)\b(" + "|".join(REQ_END) + r")\b")
+REQ_SOFT_RE = re.compile(r"(?i)\b(" + "|".join(REQ_START_SOFT) + r")\b")
 MAX_REQ_CHARS = 3000  # safety cap if no end heading is found
+MIN_REQ_WORDS = 10    # shorter sections are treated as false matches
 
 
 # ---------------------------------------------------------------- functions
@@ -150,17 +171,36 @@ def _from_lines(text: str) -> str:
                     break
                 section.append(nxt)
             return "\n".join(section)
+    # No heading: start at the first line that begins like a requirement
+    # ("Du hast ...", "Jij hebt ...", "- Idealerweise ..."), keeping that line.
+    for i, line in enumerate(lines):
+        m = REQ_SOFT_RE.match(line.lstrip("- ").translate(APOSTROPHES))
+        if m:
+            section = []
+            for nxt in lines[i:]:
+                if _is_heading(nxt) and REQ_END_RE.search(nxt.translate(APOSTROPHES)):
+                    break
+                section.append(nxt)
+            return "\n".join(section)
     return ""
 
 
 def _from_flat(text: str) -> str:
-    """Flat text (one long line): first keyword up to the next end keyword."""
+    """Flat text (one long line): first keyword up to the next end keyword.
+
+    A heading keyword is cut off; a soft sentence starter ("Du hast ...")
+    is kept, because it is already part of the first requirement.
+    """
     norm = text.translate(APOSTROPHES)       # same length -> same positions
     start = REQ_START_RE.search(norm)
+    begin = start.end() if start else None
     if not start:
-        return ""
-    end = REQ_END_RE.search(norm, start.end())
-    return text[start.end(): end.start() if end else None]
+        soft = REQ_SOFT_RE.search(norm)
+        if not soft:
+            return ""
+        begin = soft.start()
+    end = REQ_END_RE.search(norm, begin + 1)
+    return text[begin: end.start() if end else None]
 
 
 def extract_requirements(text: str) -> str:
@@ -173,7 +213,10 @@ def extract_requirements(text: str) -> str:
     # Structured text: trust only real headings (a wrong section is worse
     # than none). Flat text has no headings, so keyword matching is all we have.
     section = _from_lines(text) if "\n" in text else _from_flat(text)
-    return section[:MAX_REQ_CHARS].strip(" :\n")
+    section = section[:MAX_REQ_CHARS].strip(" :\n")
+    # A "section" of a few words is a false match (e.g. "Anforderungen" in
+    # a normal sentence, or a heading directly followed by the next one).
+    return section if len(section.split()) >= MIN_REQ_WORDS else ""
 
 
 def word_count(text: str) -> int:
