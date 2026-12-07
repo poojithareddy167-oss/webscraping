@@ -51,7 +51,7 @@ python scripts/04_store.py
 | `language` | language of the description (en, de, nl, fr, ...) |
 | `posted_date` | date posted (YYYY-MM-DD) |
 | `was_html` | 1 = description was HTML before parsing |
-| `has_requirements` | 1 = a requirements section ("Your profile", "Ihr Profil") was found |
+| `has_requirements` | 1 = a requirements section ("Your profile", "Ihr Profil", "What we are looking for", "Profil recherché", ...) was found – 4,748 of 6,182 postings (77 %) |
 | `n_words_clean` | words in the cleaned description |
 | `description_clean` | full description as plain text |
 | `requirements` | requirements section only (empty if not found) |

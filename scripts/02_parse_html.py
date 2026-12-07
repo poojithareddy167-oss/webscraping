@@ -47,20 +47,44 @@ REQ_START = [
     r"your profile", r"requirements", r"qualifications", r"what you bring",
     r"what you('ll)? need", r"who you are", r"about you", r"your skills",
     r"skills you('ll| will)? need", r"(minimum|basic|preferred) qualifications",
-    r"what we('re)? looking for", r"what you should bring",
-    r"must[- ]haves?", r"you have", r"we('re)? looking for",
+    r"what we('re| are)? looking for( in you)?", r"what you should bring",
+    r"must[- ]haves?", r"you have", r"we('re| are)? looking for",
+    r"who we('re| are) looking for", r"what you('ll| will) need( to (thrive|succeed))?",
+    r"what you('ll| will)? bring( to the (team|table|role))?",
+    r"skills (and|&) experience", r"experience (and|&) skills",
+    r"(key|required|essential) skills", r"(the )?ideal candidate",
+    r"your background", r"your experience", r"is this you",
+    r"what makes you a (great|good) fit", r"you should have",
+    r"requirements (and|&) qualifications",
+    # German
     r"ihr profil", r"dein profil", r"anforderungen", r"qualifikationen?",
-    r"was (du|sie) mitbring(st|en)", r"das bring(st du|en sie) mit",
+    r"anforderungsprofil", r"was (du|sie) mitbring(st|en)",
+    r"das bring(st du|en sie) mit", r"du bringst mit", r"sie bringen mit",
+    r"das solltest du mitbringen", r"das sollten sie mitbringen",
+    r"das zeichnet (dich|sie) aus", r"was wir (uns )?(von (dir|ihnen) )?(erwarten|wünschen)",
     r"wir erwarten", r"deine skills", r"ihre kenntnisse",
+    r"deine qualifikationen", r"ihre qualifikationen", r"dein background",
+    # French
+    r"profil recherché", r"votre profil", r"ton profil", r"compétences requises",
+    r"qualifications requises", r"ce que nous recherchons",
+    # Dutch
+    r"jouw profiel", r"uw profiel", r"wat (wij|we) vragen", r"wat vragen (wij|we)",
+    r"wat breng (je|jij) mee", r"functie-?eisen", r"wie ben (je|jij)", r"wij vragen",
 ]
 # Headings that close it (usually what the company offers / how to apply).
 REQ_END = [
     r"what we offer", r"we offer", r"benefits", r"perks", r"why join",
-    r"why us", r"how to apply", r"about us", r"nice to have",
+    r"why us", r"how to apply", r"about us", r"nice[- ]to[- ]haves?",
+    r"why you('ll| will) love", r"what('s| is) in it for you",
     r"wir bieten", r"was wir (dir|ihnen) bieten", r"unser angebot",
-    r"deine vorteile", r"ihre vorteile", r"benefits", r"bewerbung",
+    r"das bieten wir", r"deine vorteile", r"ihre vorteile", r"bewerbung",
     r"über uns", r"kontakt",
+    r"ce que nous (offrons|proposons)", r"nous offrons", r"avantages",
+    r"wat (wij|we) bieden", r"wat bieden (wij|we)", r"arbeidsvoorwaarden",
 ]
+# Curly apostrophes (what you’ll need) are matched as straight ones:
+# both are one character, so positions in the text stay the same.
+APOSTROPHES = str.maketrans({"’": "'", "‘": "'", "´": "'", "`": "'"})
 REQ_START_RE = re.compile(r"(?i)\b(" + "|".join(REQ_START) + r")\b\s*[:?!]?")
 REQ_END_RE = re.compile(r"(?i)\b(" + "|".join(REQ_END) + r")\b")
 MAX_REQ_CHARS = 3000  # safety cap if no end heading is found
@@ -119,10 +143,10 @@ def _from_lines(text: str) -> str:
     """Structured text (from HTML): only short heading lines count."""
     lines = text.split("\n")
     for i, line in enumerate(lines):
-        if _is_heading(line) and REQ_START_RE.search(line):
+        if _is_heading(line) and REQ_START_RE.search(line.translate(APOSTROPHES)):
             section = []
             for nxt in lines[i + 1:]:
-                if _is_heading(nxt) and REQ_END_RE.search(nxt):
+                if _is_heading(nxt) and REQ_END_RE.search(nxt.translate(APOSTROPHES)):
                     break
                 section.append(nxt)
             return "\n".join(section)
@@ -131,12 +155,12 @@ def _from_lines(text: str) -> str:
 
 def _from_flat(text: str) -> str:
     """Flat text (one long line): first keyword up to the next end keyword."""
-    start = REQ_START_RE.search(text)
+    norm = text.translate(APOSTROPHES)       # same length -> same positions
+    start = REQ_START_RE.search(norm)
     if not start:
         return ""
-    rest = text[start.end():]
-    end = REQ_END_RE.search(rest)
-    return rest[: end.start()] if end else rest
+    end = REQ_END_RE.search(norm, start.end())
+    return text[start.end(): end.start() if end else None]
 
 
 def extract_requirements(text: str) -> str:
