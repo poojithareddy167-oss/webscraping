@@ -2,8 +2,9 @@
 Step 3 - Data cleaning.
 
 Input : data/processed/jobs_parsed.csv   (output of 02_parse_html.py)
-Output: data/processed/jobs_clean.csv
-        data/lookup/tag_categories.csv   (every tag -> category, for review)
+Output: data/processed/jobs_clean.csv          (unique postings only)
+        data/processed/duplicates_removed.csv  (which copies were removed)
+        data/lookup/tag_categories.csv         (every tag -> category, for review)
 
 New columns
   title_clean      job title without gender tags such as (m/w/d)
@@ -16,7 +17,9 @@ New columns
   city, country    standardised location ('Remote' if fully remote)
   language         language of the description (en, de, fr, nl, ...)
   posted_date      created_at as a real date
-  is_duplicate     True for repeated postings (same title, company, text)
+
+Duplicates (same title, company and text) are removed: the first posting
+is kept, the copies are listed in duplicates_removed.csv.
 
 Rules are plain keyword lists below: edit them if the group disagrees
 with a decision, then re-run.
@@ -34,6 +37,7 @@ from langdetect import DetectorFactory, LangDetectException, detect
 ROOT = Path(__file__).resolve().parent.parent
 IN_FILE = ROOT / "data" / "processed" / "jobs_parsed.csv"
 OUT_FILE = ROOT / "data" / "processed" / "jobs_clean.csv"
+DUP_FILE = ROOT / "data" / "processed" / "duplicates_removed.csv"
 LOOKUP_DIR = ROOT / "data" / "lookup"
 TAG_LOOKUP_FILE = LOOKUP_DIR / "tag_categories.csv"
 
@@ -474,9 +478,17 @@ def main() -> None:
     df["posted_date"] = pd.to_datetime(df["created_at"], errors="coerce").dt.date
 
     # 8. duplicates: same title, company and text = same job posted twice
-    #    (same title + company but other city/text is kept as its own job)
-    df["is_duplicate"] = df.duplicated(
-        subset=["title_clean", "company", "description_clean"], keep="first")
+    #    (same title + company but other city/text is kept as its own job).
+    #    The first posting is kept; the copies are removed and listed in
+    #    duplicates_removed.csv. All 6,266 originals stay in raw_jobs (jobs.db).
+    dup_key = ["title_clean", "company", "description_clean"]
+    is_dup = df.duplicated(subset=dup_key, keep="first")
+    first_slug = df.groupby(dup_key, sort=False)["slug"].transform("first")
+    removed = df.loc[is_dup, ["slug", "title", "company", "location"]].copy()
+    removed["duplicate_of"] = first_slug[is_dup]
+    removed.to_csv(DUP_FILE, index=False, encoding="utf-8-sig")
+    df = df[~is_dup].reset_index(drop=True)
+    tag_lists = tag_lists[~is_dup].reset_index(drop=True)
 
     # ---- tag lookup table for the group to review ---------------------
     tag_counts = tag_lists.explode().dropna().value_counts()
@@ -490,7 +502,7 @@ def main() -> None:
     cols = ["slug", "title", "title_clean", "company", "category",
             "category_source", "seniority", "employment_type", "contract",
             "location", "city", "country", "remote", "language", "tags",
-            "job_types", "posted_date", "created_at", "url", "is_duplicate",
+            "job_types", "posted_date", "created_at", "url",
             "was_html", "has_requirements", "n_words_clean",
             "description_raw", "description_clean", "requirements"]
     df[cols].to_csv(OUT_FILE, index=False, encoding="utf-8-sig")
@@ -501,8 +513,8 @@ def main() -> None:
         pct = (vc / len(df) * 100).round(1)
         print(f"\n{col}:\n" + pd.DataFrame({"n": vc, "%": pct}).to_string())
 
-    print(f"\nRows: {len(df):,} (unchanged, nothing deleted)")
-    print(f"Duplicates flagged: {df['is_duplicate'].sum():,}")
+    print(f"\nDuplicates removed: {len(removed):,}  (listed in {DUP_FILE.name})")
+    print(f"Rows: {n0:,} -> {len(df):,} unique postings")
     print(f"Titles changed by gender-tag removal: "
           f"{(df['title'] != df['title_clean']).sum():,}")
     for col in ["category", "category_source", "seniority", "employment_type",
@@ -510,6 +522,7 @@ def main() -> None:
         show(col)
     print(f"\nSaved -> {OUT_FILE.relative_to(ROOT)}")
     print(f"Saved -> {TAG_LOOKUP_FILE.relative_to(ROOT)}")
+    print(f"Saved -> {DUP_FILE.relative_to(ROOT)}")
 
 
 if __name__ == "__main__":

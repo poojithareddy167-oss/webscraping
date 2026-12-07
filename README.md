@@ -6,7 +6,8 @@ HTML parsing, cleaning and storage of job postings from the Arbeitnow job board.
 
 ## Data
 
-6,266 job postings from the [Arbeitnow](https://www.arbeitnow.com) job board API,
+6,182 unique job postings (6,266 collected, 84 duplicates removed) from the
+[Arbeitnow](https://www.arbeitnow.com) job board API,
 collected 29 Nov – 6 Dec 2026, across all job categories.
 Postings come from Germany (32 %), the UK (18 %), the Netherlands (16 %),
 France (9 %), Switzerland (7 %) and others.
@@ -36,7 +37,7 @@ pip install -r requirements.txt
 ```python
 import sqlite3, pandas as pd
 con = sqlite3.connect("data/jobs.db")
-df = pd.read_sql("SELECT * FROM jobs_analysis", con)   # cleaned, no duplicates
+df = pd.read_sql("SELECT * FROM jobs", con)   # cleaned, no duplicates
 ```
 
 Re-run the pipeline (needs the raw CSV):

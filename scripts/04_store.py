@@ -10,13 +10,12 @@ Input : arbeitnow_jobs.csv                 (raw scraped data)
 Output: data/jobs.db
 
 Tables
-  raw_jobs        the scraped data exactly as collected (never changed)
-  jobs            cleaned data, one row per posting   (primary key: slug)
-  job_tags        one row per (posting, tag)  -> a posting can have many tags
-  tag_categories  lookup: tag -> job category
-  metadata        when / from what the database was built
-View
-  jobs_analysis   jobs without duplicates -> use this for the analysis
+  raw_jobs            the scraped data exactly as collected (all 6,266, never changed)
+  jobs                cleaned data, unique postings only  -> use this for the analysis
+  job_tags            one row per (posting, tag)  -> a posting can have many tags
+  tag_categories      lookup: tag -> job category
+  duplicates_removed  copies removed during cleaning, and which posting they copy
+  metadata            when / from what the database was built
 
 Why SQLite?
   - one portable file, no server, built into Python (sqlite3)
@@ -37,6 +36,7 @@ ROOT = Path(__file__).resolve().parent.parent
 RAW_FILE = ROOT / "arbeitnow_jobs.csv"
 CLEAN_FILE = ROOT / "data" / "processed" / "jobs_clean.csv"
 LOOKUP_FILE = ROOT / "data" / "lookup" / "tag_categories.csv"
+DUP_FILE = ROOT / "data" / "processed" / "duplicates_removed.csv"
 DB_FILE = ROOT / "data" / "jobs.db"
 
 SCHEMA = """
@@ -69,7 +69,6 @@ CREATE TABLE jobs (
     language          TEXT,      -- en, de, nl, fr, ...
     posted_date       TEXT,      -- YYYY-MM-DD
     url               TEXT,
-    is_duplicate      INTEGER,   -- 1 = repeated posting
     was_html          INTEGER,   -- 1 = description was HTML
     has_requirements  INTEGER,   -- 1 = requirements section found
     n_words_clean     INTEGER,
@@ -89,6 +88,14 @@ CREATE TABLE tag_categories (
     category   TEXT
 );
 
+CREATE TABLE duplicates_removed (
+    slug         TEXT PRIMARY KEY REFERENCES raw_jobs(slug),
+    title        TEXT,
+    company      TEXT,
+    location     TEXT,
+    duplicate_of TEXT REFERENCES jobs(slug)   -- the posting that was kept
+);
+
 CREATE TABLE metadata (
     key   TEXT PRIMARY KEY,
     value TEXT
@@ -98,17 +105,14 @@ CREATE INDEX idx_jobs_category ON jobs(category);
 CREATE INDEX idx_jobs_country  ON jobs(country);
 CREATE INDEX idx_jobs_language ON jobs(language);
 CREATE INDEX idx_tags_tag      ON job_tags(tag);
-
-CREATE VIEW jobs_analysis AS
-    SELECT * FROM jobs WHERE is_duplicate = 0;
 """
 
 JOB_COLS = ["slug", "title_clean", "company", "category", "category_source",
             "seniority", "employment_type", "contract", "city", "country",
-            "remote", "language", "posted_date", "url", "is_duplicate",
+            "remote", "language", "posted_date", "url",
             "was_html", "has_requirements", "n_words_clean",
             "description_clean", "requirements"]
-BOOL_COLS = ["remote", "is_duplicate", "was_html", "has_requirements"]
+BOOL_COLS = ["remote", "was_html", "has_requirements"]
 
 
 def to_int_bool(df: pd.DataFrame, cols: list[str]) -> pd.DataFrame:
@@ -122,6 +126,7 @@ def main() -> None:
     raw = pd.read_csv(RAW_FILE)
     clean = pd.read_csv(CLEAN_FILE)
     lookup = pd.read_csv(LOOKUP_FILE)
+    dups = pd.read_csv(DUP_FILE)
 
     # one row per (posting, tag); same splitting as in 03_clean.py
     job_tags = (clean[["slug", "tags"]].dropna()
@@ -144,13 +149,15 @@ def main() -> None:
         jobs.to_sql("jobs", con, if_exists="append", index=False)
         job_tags.to_sql("job_tags", con, if_exists="append", index=False)
         lookup.to_sql("tag_categories", con, if_exists="append", index=False)
+        dups.to_sql("duplicates_removed", con, if_exists="append", index=False)
 
         dates = pd.to_datetime(raw["created_at"])
         meta = {
             "source": "Arbeitnow job board API (arbeitnow.com)",
             "collection_window": f"{dates.min():%Y-%m-%d} to {dates.max():%Y-%m-%d}",
             "n_postings_raw": len(raw),
-            "n_postings_unique": int((jobs["is_duplicate"] == 0).sum()),
+            "n_duplicates_removed": len(dups),
+            "n_postings_unique": len(jobs),
             "built_at": datetime.now().strftime("%Y-%m-%d %H:%M"),
             "built_by": "scripts/04_store.py",
         }
@@ -160,21 +167,24 @@ def main() -> None:
         # ---- checks ---------------------------------------------------
         print(f"Saved -> {DB_FILE.relative_to(ROOT)} "
               f"({DB_FILE.stat().st_size / 1e6:.1f} MB)\n")
-        for t in ["raw_jobs", "jobs", "job_tags", "tag_categories",
-                  "metadata", "jobs_analysis"]:
+        for t in ["raw_jobs", "jobs", "duplicates_removed", "job_tags",
+                  "tag_categories", "metadata"]:
             n = con.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0]
-            print(f"  {t:15} {n:6,} rows")
+            print(f"  {t:18} {n:6,} rows")
 
         orphans = con.execute("""SELECT COUNT(*) FROM jobs j
                                  LEFT JOIN raw_jobs r USING(slug)
                                  WHERE r.slug IS NULL""").fetchone()[0]
         assert orphans == 0, "every cleaned job must exist in raw_jobs"
-        assert len(jobs) == len(raw), "no posting may be lost"
-        print("\n  Checks passed: no postings lost, all tables linked by slug")
+        assert len(jobs) + len(dups) == len(raw), \
+            "every raw posting must be either kept or listed as duplicate"
+        assert jobs["slug"].is_unique, "jobs must not contain duplicates"
+        print(f"\n  Checks passed: {len(raw):,} raw = {len(jobs):,} kept "
+              f"+ {len(dups):,} duplicates removed; tables linked by slug")
 
-        print("\nExample query - postings per category (no duplicates):")
+        print("\nExample query - postings per category:")
         print(pd.read_sql("""SELECT category, COUNT(*) AS n
-                             FROM jobs_analysis GROUP BY category
+                             FROM jobs GROUP BY category
                              ORDER BY n DESC LIMIT 5""", con).to_string(index=False))
 
 

@@ -1,6 +1,10 @@
 # Data – Arbeitnow job postings
 
-Source: Arbeitnow job board API · collected 29 Nov – 6 Dec 2026 · 6,266 postings (6,182 without duplicates)
+Source: Arbeitnow job board API · collected 29 Nov – 6 Dec 2026 · 6,266 postings collected → **6,182 unique postings** after removing 84 duplicates
+
+**Duplicates** = same job title, company and description text (the same job posted twice).
+The first posting is kept; the copies are listed in `processed/duplicates_removed.csv`.
+The same job in a *different* city or with different text is kept as its own posting.
 
 ## Pipeline
 
@@ -8,7 +12,7 @@ Source: Arbeitnow job board API · collected 29 Nov – 6 Dec 2026 · 6,266 post
 |---|---|---|
 | 1. Scraping | *(scraping script)* | `../arbeitnow_jobs.csv` (raw, never edited) |
 | 2. HTML parsing | `scripts/02_parse_html.py` | `processed/jobs_parsed.csv` |
-| 3. Cleaning | `scripts/03_clean.py` | `processed/jobs_clean.csv`, `lookup/tag_categories.csv` |
+| 3. Cleaning | `scripts/03_clean.py` | `processed/jobs_clean.csv`, `processed/duplicates_removed.csv`, `lookup/tag_categories.csv` |
 | 4. Storage | `scripts/04_store.py` | `jobs.db` |
 
 Re-run everything (from the project folder):
@@ -24,12 +28,12 @@ python scripts/04_store.py
 
 | Table | Content |
 |---|---|
-| `raw_jobs` | scraped data exactly as collected |
-| `jobs` | cleaned data, one row per posting (key: `slug`) |
+| `raw_jobs` | scraped data exactly as collected (all 6,266) |
+| `jobs` | cleaned data, unique postings only (6,182) – **use this for the analysis** |
+| `duplicates_removed` | the 84 removed copies and which posting each one duplicates |
 | `job_tags` | one row per posting–tag pair |
 | `tag_categories` | lookup: tag → job category |
 | `metadata` | source, collection window, build date |
-| `jobs_analysis` (view) | `jobs` without duplicates – **use this for the analysis** |
 
 ### Columns in `jobs`
 
@@ -47,7 +51,6 @@ python scripts/04_store.py
 | `remote` | 1 = remote |
 | `language` | language of the description (en, de, nl, fr, ...) |
 | `posted_date` | date posted (YYYY-MM-DD) |
-| `is_duplicate` | 1 = same title, company and text as an earlier posting |
 | `was_html` | 1 = description was HTML before parsing |
 | `has_requirements` | 1 = a requirements section ("Your profile", "Ihr Profil") was found |
 | `n_words_clean` | words in the cleaned description |
@@ -59,10 +62,10 @@ python scripts/04_store.py
 ```python
 import sqlite3, pandas as pd
 con = sqlite3.connect("data/jobs.db")
-df = pd.read_sql("SELECT * FROM jobs_analysis", con)
+df = pd.read_sql("SELECT * FROM jobs", con)
 
 # e.g. only German postings in Germany
-de = pd.read_sql("SELECT * FROM jobs_analysis WHERE country='Germany' AND language='de'", con)
+de = pd.read_sql("SELECT * FROM jobs WHERE country='Germany' AND language='de'", con)
 ```
 
 ## Known limitations
