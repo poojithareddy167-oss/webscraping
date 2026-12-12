@@ -7,7 +7,7 @@ with the same data and can query it with SQL or pandas.
 Input : data/processed/jobs_clean.csv          (output of 03_clean.py)
         data/processed/duplicates_removed.csv  (output of 03_clean.py)
         data/lookup/tag_categories.csv         (output of 03_clean.py)
-        arbeitnow_jobs.csv                     (raw data - only read to check
+        arbeitnow_jobs_full.csv                (raw data - only read to check
                                                 that no posting was lost; NOT stored)
 Output: data/jobs.db
 
@@ -19,7 +19,7 @@ Tables
   metadata            when / from what the database was built
 
 The raw scraped data is deliberately not stored here: it stays in
-arbeitnow_jobs.csv, which is not published.
+arbeitnow_jobs_full.csv, which is not published.
 
 Why SQLite?
   - one portable file, no server, built into Python (sqlite3)
@@ -37,7 +37,7 @@ from pathlib import Path
 import pandas as pd
 
 ROOT = Path(__file__).resolve().parent.parent
-RAW_FILE = ROOT / "arbeitnow_jobs.csv"
+RAW_FILE = ROOT / "arbeitnow_jobs_full.csv"
 CLEAN_FILE = ROOT / "data" / "processed" / "jobs_clean.csv"
 LOOKUP_FILE = ROOT / "data" / "lookup" / "tag_categories.csv"
 DUP_FILE = ROOT / "data" / "processed" / "duplicates_removed.csv"

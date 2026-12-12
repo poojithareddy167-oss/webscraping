@@ -1,7 +1,7 @@
 """
 Step 2 - HTML parsing of Arbeitnow job descriptions.
 
-Input : arbeitnow_jobs.csv          (raw scraped data, never modified)
+Input : arbeitnow_jobs_full.csv     (raw scraped data, never modified)
 Output: data/processed/jobs_parsed.csv
 
 What it does
@@ -26,7 +26,7 @@ from bs4 import BeautifulSoup
 
 # ---------------------------------------------------------------- paths
 ROOT = Path(__file__).resolve().parent.parent
-RAW_FILE = ROOT / "arbeitnow_jobs.csv"
+RAW_FILE = ROOT / "arbeitnow_jobs_full.csv"
 OUT_DIR = ROOT / "data" / "processed"
 OUT_FILE = OUT_DIR / "jobs_parsed.csv"
 
@@ -58,8 +58,11 @@ REQ_START = [
     r"requirements (and|&) qualifications",
     r"what we look for", r"we expect you to have", r"our (humble )?expectations",
     r"you may be a (good|great) fit if you", r"your superpowers", r"your skills",
+    r"what we expect( from you)?", r"what we require", r"(candidate|ideal) profile",
+    r"you should apply if", r"you might thrive in this role if( you)?",
+    r"^profile?$",
     # German
-    r"ihr profil", r"dein profil", r"anforderungen", r"qualifikationen?",
+    r"ihr profil", r"dein profil", r"anforderungen", r"qualifikation(en)?",
     r"anforderungsprofil", r"was (du|sie) mitbring(st|en)",
     r"das bring(st du|en sie) mit", r"du bringst mit", r"sie bringen mit",
     r"das solltest du mitbringen", r"das sollten sie mitbringen",
@@ -68,17 +71,20 @@ REQ_START = [
     r"deine qualifikationen", r"ihre qualifikationen", r"dein background",
     r"voraussetzungen", r"was (dich|sie) auszeichnet", r"wen wir suchen",
     r"(deine|ihre) kompetenzen", r"(dein|ihr) skillset", r"profil(?=\s*:)",
+    r"das ist uns wichtig",
     # French
     r"profil recherché", r"profil souhaité", r"votre profil", r"ton profil",
     r"compétences (requises|attendues|recherchées)", r"(vos|tes) compétences",
     r"qualifications requises", r"ce que nous recherchons",
     r"ce que (tu apportes|vous apportez)",
+    r"(le )?profil (que nous recherchons|idéal)", r"^compétences$",
     # Dutch
     r"jouw profiel", r"uw profiel", r"wat (wij|we) vragen", r"wat vragen (wij|we)",
     r"wat breng (je|jij) mee", r"functie-?eisen", r"functievereisten", r"vereisten",
     r"wie ben (je|jij)", r"wie (jij|je) bent", r"wij vragen", r"wat (jij|je) brengt",
     r"wat neem (je|jij) mee", r"wat heb (je|jij) nodig", r"wat (wij|we) zoeken",
     r"jouw (achtergrond|kwaliteiten|ervaring)",
+    r"dit breng (je|jij) mee", r"dit ben jij", r"wat (wij|we) verwachten",
 ]
 # Sentence starters that usually open the requirements list in German,
 # Dutch and French ads. Used ONLY when no heading above is found.
@@ -112,6 +118,15 @@ MIN_REQ_WORDS = 10    # shorter sections are treated as false matches
 
 
 # ---------------------------------------------------------------- functions
+# HTML that was escaped once more during scraping ("&lt;p&gt;" instead of "<p>")
+ESCAPED_TAG = re.compile(r"&lt;\s*/?\s*[a-zA-Z][a-zA-Z0-9]*")
+
+
+def unescape_html(text: str) -> str:
+    """Turn escaped HTML ("&lt;p&gt;...") back into real tags."""
+    return html.unescape(text) if ESCAPED_TAG.search(text) else text
+
+
 def is_html(text: str) -> bool:
     return bool(HTML_TAG.search(text))
 
@@ -229,6 +244,19 @@ def main() -> None:
     df["description"] = df["description"].fillna("").astype(str)
     print(f"Loaded {len(df):,} postings from {RAW_FILE.name}")
 
+    # The full scrape also stores the original HTML (description_html).
+    # Use it when present: headings and bullet points survive, so the
+    # requirements section is found more reliably than in flattened text.
+    # Fall back to the flattened 'description' where the HTML is missing.
+    if "description_html" in df.columns:
+        html_src = df["description_html"].fillna("").astype(str)
+        df["description"] = html_src.where(html_src.str.strip() != "",
+                                           df["description"])
+        df = df.drop(columns="description_html")
+
+    n_escaped = df["description"].str.contains(ESCAPED_TAG).sum()
+    df["description"] = df["description"].apply(unescape_html)
+
     df = df.rename(columns={"description": "description_raw"})
     df["was_html"] = df["description_raw"].apply(is_html)
     df["description_clean"] = [
@@ -244,6 +272,7 @@ def main() -> None:
     left_ent = df["description_clean"].str.contains(r"&[a-z]+;|&#\d+;").sum()
     print(f"HTML descriptions parsed      : {df['was_html'].sum():,}")
     print(f"Already plain text            : {(~df['was_html']).sum():,}")
+    print(f"Escaped HTML unescaped first  : {n_escaped:,}")
     print(f"Tags left after parsing       : {left_tags}")
     print(f"Entities left after parsing   : {left_ent}")
     print(f"Empty after parsing           : {(df['n_words_clean'] == 0).sum()}")

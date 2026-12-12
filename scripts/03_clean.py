@@ -480,7 +480,7 @@ def main() -> None:
     # 8. duplicates: same title, company and text = same job posted twice
     #    (same title + company but other city/text is kept as its own job).
     #    The first posting is kept; the copies are removed and listed in
-    #    duplicates_removed.csv. All 6,266 originals stay in raw_jobs (jobs.db).
+    #    duplicates_removed.csv. All raw originals stay in the raw CSV.
     dup_key = ["title_clean", "company", "description_clean"]
     is_dup = df.duplicated(subset=dup_key, keep="first")
     first_slug = df.groupby(dup_key, sort=False)["slug"].transform("first")

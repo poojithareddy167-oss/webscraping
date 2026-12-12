@@ -24,3 +24,6 @@ Thumbs.db
 
 # Files for sharing via WhatsApp etc.
 share/
+
+# Full raw scrape (also not published)
+arbeitnow_jobs_full.csv
